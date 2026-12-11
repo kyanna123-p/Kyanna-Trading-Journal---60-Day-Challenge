@@ -251,7 +251,9 @@ function executionStepTap(key){
   }
   quickTap(key);return;
  }
- s.executionV2[key]=!s.executionV2[key];save();renderOptions();
+ const legacy=s.executionChecklist||{};
+ const prior=s.executionV2[key]??((key==='power'&&!!legacy[0])||(key==='stop'&&!!legacy[1]));
+ s.executionV2[key]=!prior;save();renderOptions();
 }
 function executionMode(value){
  const a=quickCurrent();if(!a||!['breakout','pullback'].includes(value))return;
@@ -283,7 +285,7 @@ function live(){
  const entered=done('Entry'),closed=done('Close')||done('Stop out')||status==='Closed',skipped=done('Skip')||status==='Skipped';
  const pullback=c.executionMode==='pullback',flow=pullback?pullbackFlow:executionFlow,flags=c.executionV2||{};
  const legacy=c.executionChecklist||{};
- const checked=k=>['Entry','Add','Profit take','Break even','Close'].includes(k)?done(k):!!flags[k]||(flags[k]===undefined&&((k==='power'&&!!legacy[0])||(k==='stop'&&!!legacy[1])));
+ const checked=k=>['Entry','Add','Profit take','Break even','Close'].includes(k)?done(k):(flags[k]??((k==='power'&&!!legacy[0])||(k==='stop'&&!!legacy[1])));
  h+='<div class="qj-add"><input id="quickNewSymbol" aria-label="Add symbol" placeholder="Add another symbol" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickSymbol()}"><button class="btn secondary" onclick="quickSymbol()">+ Symbol</button></div>'+
  '<label class="qj-field qj-choice"><span>Active setup</span><select onchange="quickActiveSet(this.value)">'+a.map(x=>'<option value="'+x.id+'" '+(x.id===current.id?'selected':'')+'>'+escaped(x.t.symbol+' · '+(x.s.play||'Setup')+(x.s.status==='Entered'?' · In trade':''))+'</option>').join('')+'</select></label>'+
  '<div class="qj-active"><div class="qj-symbolhead"><strong>'+escaped(current.t.symbol)+'</strong><span class="qj-status">'+escaped(status)+'</span></div>'+

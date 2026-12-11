@@ -282,12 +282,90 @@ async function quickSaveReviewChart(){
  save();renderOptions();
  }catch(e){alert('Unable to save this chart. Try a smaller image.')}
 }
+/* Stateless trading utility; intentionally separate from saved journal records. */
+const pipTickInstruments=[
+ ['MNQ','Micro Nasdaq',0.25,0.50],['MES','Micro S&P 500',0.25,1.25],
+ ['MYM','Micro Dow',1,0.50],['MGC','Micro Gold',0.10,1],
+ ['M2K','Micro Russell',0.10,0.50],['MBT','Micro Bitcoin',5,0.50],
+ ['MCL','Micro Crude Oil',0.01,1],
+ ['XAUUSD','Gold',0.01,null,'pip'],['US30','Dow',1,null,'point'],
+ ['NAS100','Nasdaq',1,null,'point'],['SP500','S&P 500',1,null,'point'],
+ ['US100','Nasdaq',1,null,'point'],['BTCUSD','Bitcoin',1,null,'point'],
+ ['EURUSD','',0.0001,null,'pip'],['USDCAD','',0.0001,null,'pip'],
+ ['GBPUSD','',0.0001,null,'pip'],['USDJPY','',0.01,null,'pip'],
+ ['AUDUSD','',0.0001,null,'pip'],['GBPJPY','',0.01,null,'pip'],
+ ['USDCHF','',0.0001,null,'pip'],['NZDUSD','',0.0001,null,'pip'],
+ ['EURJPY','',0.01,null,'pip']
+];
+const pipTickState={open:false,symbol:'MNQ',entry:'',target:'',contracts:'1',overrides:{}};
+const pipTickFormat=n=>n.toLocaleString('en-US',{maximumFractionDigits:8});
+const pipTickMoney=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
+function pipTickPanel(){
+ const p=pipTickState;
+ return '<details id="qjPipTick" class="qj-details qj-strip" '+(p.open?'open':'')+' style="margin:0 0 16px;padding:12px 14px"><summary style="font-size:14px">Quick pip &amp; tick calculator</summary>'+
+ '<p class="qj-sub">Measure entry to target or stop. Futures show dollar exposure before fees.</p>'+
+ '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px">'+
+ '<label class="qj-field"><span>Instrument</span><select id="qjPtSymbol">'+pipTickInstruments.map(x=>'<option value="'+x[0]+'" '+(x[0]===p.symbol?'selected':'')+'>'+escaped(x[0]+(x[1]?' · '+x[1]:''))+'</option>').join('')+'</select></label>'+
+ '<label class="qj-field"><span>Entry price</span><input id="qjPtEntry" type="number" step="any" inputmode="decimal" placeholder="Entry" value="'+escaped(p.entry)+'"></label>'+
+ '<label class="qj-field"><span>Target or stop price</span><input id="qjPtTarget" type="number" step="any" inputmode="decimal" placeholder="Target / SL" value="'+escaped(p.target)+'"></label>'+
+ '<label class="qj-field" id="qjPtContractsField"><span>Number of contracts</span><input id="qjPtContracts" type="number" min="1" step="1" inputmode="numeric" value="'+escaped(p.contracts)+'"></label>'+
+ '<label class="qj-field" id="qjPtOverrideField"><span>Broker pip / point size</span><input id="qjPtOverride" type="number" min="0" step="any" inputmode="decimal"></label></div>'+
+ '<p class="qj-sub" id="qjPtSpec"></p>'+
+ '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px" aria-live="polite">'+
+ '<div class="item"><div class="muted">Price movement</div><strong id="qjPtMove">—</strong></div>'+
+ '<div class="item"><div class="muted" id="qjPtUnitsLabel">Total ticks</div><strong id="qjPtUnits">—</strong></div>'+
+ '<div class="item" id="qjPtMoneyField"><div class="muted">Potential P/L magnitude</div><strong id="qjPtMoney">—</strong></div></div>'+
+ '<p class="qj-sub" role="status" id="qjPtNotice"></p><button type="button" id="qjPtReset" class="btn secondary small">Clear prices</button></details>';
+}
+function bindPipTickPanel(){
+ const root=$('qjPipTick');if(!root)return;
+ const p=pipTickState,el=id=>document.getElementById(id);
+ const symbol=el('qjPtSymbol'),entry=el('qjPtEntry'),target=el('qjPtTarget'),contracts=el('qjPtContracts'),override=el('qjPtOverride');
+ function refresh(loadOverride){
+  const i=pipTickInstruments.find(x=>x[0]===p.symbol),futures=i[3]!==null;
+  const configurable=!futures&&['XAUUSD','US30','NAS100','SP500','US100','BTCUSD'].includes(i[0]);
+  const unit=futures?'tick':i[4];
+  if(loadOverride)override.value=p.overrides[i[0]]??String(i[2]);
+  const size=configurable?Number(override.value):i[2];
+  el('qjPtContractsField').style.display=futures?'':'none';
+  el('qjPtOverrideField').style.display=configurable?'':'none';
+  el('qjPtMoneyField').style.display=futures?'':'none';
+  el('qjPtUnitsLabel').textContent='Total '+unit+'s';
+  el('qjPtSpec').textContent=Number.isFinite(size)&&size>0?'1 '+unit+' = '+pipTickFormat(size)+(futures?' · '+pipTickMoney(i[3])+' per tick / contract':''):'Enter a positive pip / point size.';
+  const notice=el('qjPtNotice');
+  notice.textContent=configurable?'Default convention only. Verify your broker size; dollar value depends on contract/lot specifications.':futures?'Absolute P/L magnitude, excluding commissions and slippage.':'Standard forex pip convention; not fractional pipettes.';
+  el('qjPtMove').textContent=el('qjPtUnits').textContent=el('qjPtMoney').textContent='—';
+  if(!entry.value.trim()||!target.value.trim()||!Number.isFinite(size)||size<=0)return;
+  const a=Number(entry.value),b=Number(target.value),n=Number(contracts.value);
+  if(!Number.isFinite(a)||!Number.isFinite(b))return;
+  const movement=Math.abs(b-a),count=movement/size;
+  if(!Number.isFinite(count))return;
+  el('qjPtMove').textContent=pipTickFormat(movement);
+  if(futures){
+   const onGrid=x=>Math.abs(x/size-Math.round(x/size))<1e-6;
+   if(!onGrid(a)||!onGrid(b)){notice.textContent='Entry or target is off the exchange tick grid. Adjust prices before calculating futures P/L.';return;}
+   el('qjPtUnits').textContent=pipTickFormat(Math.round(count));
+   if(!Number.isInteger(n)||n<1){notice.textContent='Enter a positive whole number of contracts.';return;}
+   el('qjPtMoney').textContent=pipTickMoney(Math.round(count)*i[3]*n);
+  }else el('qjPtUnits').textContent=pipTickFormat(count);
+ }
+ root.addEventListener('toggle',()=>{p.open=root.open});
+ symbol.addEventListener('change',()=>{p.symbol=symbol.value;refresh(true)});
+ entry.addEventListener('input',()=>{p.entry=entry.value;refresh(false)});
+ target.addEventListener('input',()=>{p.target=target.value;refresh(false)});
+ contracts.addEventListener('input',()=>{p.contracts=contracts.value;refresh(false)});
+ override.addEventListener('input',()=>{p.overrides[p.symbol]=override.value;refresh(false)});
+ el('qjPtReset').addEventListener('click',()=>{p.entry=p.target='';entry.value=target.value='';refresh(false);entry.focus()});
+ refresh(true);
+}
+
 function renderQuick(){
  const root=$('options');if(!root)return;
  const selected=stage();
  root.innerHTML='<div class="qj-shell"><div class="qj-top"><div><h2>Quick Journal</h2><p>'+escaped(date)+' · Autosaved by session date.</p></div><div class="qj-header-actions"><button class="qj-today-link" onclick="quickCurrentSession()">Current session</button><span class="qj-progress">'+(stages.findIndex(x=>x[0]===selected)+1)+' / 4</span></div></div>'+
  '<nav class="qj-steps" aria-label="Trading workflow">'+stages.map(([id,label],i)=>'<button class="'+(selected===id?'is-active':'')+'" onclick="saveStage(\''+id+'\')"><span>'+String(i+1)+'</span> '+label+'</button>').join('')+'</nav>'+
- '<div class="qj-body">'+(selected==='night'?night():selected==='pre'?premarket():selected==='live'?live():review())+'</div></div>';
+ '<div class="qj-body">'+pipTickPanel()+(selected==='night'?night():selected==='pre'?premarket():selected==='live'?live():review())+'</div></div>';
+ bindPipTickPanel();
 }
 function quickScore(d){
  const w=data.daily[d]?.workflow||{},r=data.daily[d]||{};

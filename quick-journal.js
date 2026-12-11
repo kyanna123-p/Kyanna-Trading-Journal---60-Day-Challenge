@@ -30,7 +30,9 @@ function quickSymbol(){
 function quickAddSetup(tid,refresh=true){
  let t=planTicker(tid);if(!t)return;
  t.setups=t.setups||[];
- t.setups.push({id:planId(),play:'',direction:(t.instrument==='Options'?'Call':'Long'),zone:'',timeframe:'5m',confirmation:'',entry:'',sl:'',tps:'',expiry:'',strike:'',contracts:'',premium:'',exitPremium:'',pnl:'',rules:'',status:'Watching',events:[],note:''});
+ const newSetupId=planId();
+ t.setups.push({id:newSetupId,play:'',direction:(t.instrument==='Options'?'Call':'Long'),zone:'',timeframe:'5m',confirmation:'',entry:'',sl:'',tps:'',expiry:'',strike:'',contracts:'',premium:'',exitPremium:'',pnl:'',rules:'',status:'Watching',events:[],note:''});
+ state().quickSelected=tid+':'+newSetupId;
  save();if(refresh)renderOptions();
 }
 function quickDeleteSetup(tid,sid){if(!confirm('Remove this planned setup?'))return;let t=planTicker(tid);if(!t)return;t.setups=t.setups.filter(s=>s.id!==sid);save();renderOptions()}
@@ -49,7 +51,7 @@ function quickTap(action){
  if(action==='Add'&&(!s.events.some(x=>x.action==='Entry')||s.status==='Closed'))return;
  if(action==='Entry'&&s.status==='Closed')return;
  if(action==='Confirmation')s.status='Confirmed';
- if(action==='Entry')s.status='Entered';
+ if(action==='Entry'){s.status='Entered';state().noTrade=false;}
  if(action==='Close'||action==='Stop out')s.status='Closed';
  if(action==='Skip')s.status='Skipped';
  if(action!=='Skip'||!s.events.some(x=>x.action==='Skip'))s.events.push({action,at:new Date().toISOString()});
@@ -162,7 +164,7 @@ function checklistExecutionMarkup(tid,sid){
 
 function night(){
  const tickers=planDay().tickers,r=rec();
- let html='<div class="qj-head"><div><h2>Night prep · '+escaped(date)+'</h2><p>Build this session’s plan in advance. Mark your levels, zones and alerts. Each symbol can have multiple potential plays.</p></div></div>'+
+ let html='<div class="qj-head"><div><h2>Night prep · '+escaped(date)+'</h2><p>Mark charts, set alerts, choose focus, add watchlist.</p></div></div>'+
  checklistNightMarkup(r.focus)+
  '<div class="qj-add"><input id="quickNewSymbol" aria-label="Add symbol" placeholder="Ticker / symbol (AAPL, MNQ…)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickSymbol()}"><button class="btn" onclick="quickSymbol()">+ Add symbol</button></div>';
  if(!tickers.length)html+='<div class="qj-empty">Add your first symbol. You only need to enter details relevant to tomorrow.</div>';
@@ -192,7 +194,7 @@ function night(){
 }
 function premarket(){
  const tks=planDay().tickers;
- let h='<div class="qj-head"><div><h2>Two premarket checks</h2><p>1. Price relative to EMAs. 2. The 20 EMA state. Your rule: execute only from flat conditions.</p></div></div>';
+ let h='<div class="qj-head"><div><h2>Premarket checks</h2><p>Price vs. MAs · 20 EMA state. Flat for narrow-state entries; directional 20 for pullback entries.</p></div></div>';
  if(!tks.length)h+='<div class="qj-empty">Your watchlist is empty. <button class="qj-link" onclick="saveStage(\'night\')">Build the night-before plan</button></div>';
  for(const t of tks){
  const shape=t.ema20||'', flat=shape==='Flat';
@@ -202,7 +204,7 @@ function premarket(){
  drop(emaPlaces,t.emaRelative||'',"quickUpdate('ticker','"+t.id+"','emaRelative',this.value,false)",'Price relative to EMAs')+
  drop(emaShapes,shape,"quickUpdate('ticker','"+t.id+"','ema20',this.value,true)",'20 EMA state')+
  '</div>'+
- (shape&&shape!=='Flat'?'<p class="qj-caution">Your plan says to execute only from flat conditions. Wait for a valid setup.</p>':'')+
+ (shape&&shape!=='Flat'?'<p class="qj-caution">Not flat: wait for a narrow-state entry, or assess a separate trending pullback.</p>':'')+
  '<details class="qj-details"><summary>Setups to watch ('+t.setups.length+')</summary>'+
  t.setups.map(s=>'<div class="qj-statusrow"><span>'+escaped(s.play||'Unselected event')+'</span>'+
  drop(['Watching','Premarket approved','Invalidated','Skipped'],s.status,"quickUpdate('setup','"+t.id+':'+s.id+"','status',this.value,true)",'Status')+'</div>').join('')+
@@ -211,46 +213,112 @@ function premarket(){
  h+='<section class="qj-strip"><h3>Premarket chart</h3>'+
  checklistScreenshot('quick-premarket-checklist','premarketChecklistImage','savePremarketScreenshot','Premarket screenshot')+
  '</section>'+
- '<section class="qj-strip"><h3>Ready to observe</h3><p class="qj-sub">You do not have to take a trade. An unclear market can be a no-trade day.</p></section>'+
+ ''+
  '<div class="qj-next"><button class="btn" onclick="quickMark(\'quickPremarket\',\'live\')">Premarket checked <span aria-hidden="true">→</span></button></div>';
  return h;
 }
+/* Single-tap execution sequence. Existing events and checklist flags are preserved. */
+const executionFlow=[
+ ['state','State','Narrow / flat 20 EMA'],
+ ['position','Position','Position 1 in trade direction'],
+ ['power','Power bar','Elephant / large-tail / Bull or Bear 180'],
+ ['Entry','Entry','Anticipation when applicable'],
+ ['stop','Stop','Beyond the entry bar'],
+ ['Add','Add','First color change · once only'],
+ ['Profit take','Profit take','3 pushes · take partial profit'],
+ ['Break even','Trailing stop','Move stop to break even'],
+ ['Close','Exit runner','20 EMA · two candle closes beyond']
+];
+const pullbackFlow=[
+ ['pullback20','Trend','20 rising for longs / falling for shorts'],
+ ['pullbackRead','Three reads','Legs → start → depth; gift, not collapse'],
+ ['power','Trigger','First valid pullback entry signal'],
+ ...executionFlow.slice(3)
+].map(x=>x[0]==='Entry'?['Entry','Entry','First valid pullback trigger']:x[0]==='Profit take'?['Profit take','Profit take','New high / low beyond prior run']:x);
+function executionStepTap(key){
+ const a=quickCurrent();if(!a)return;
+ const s=a.s;
+ s.executionV2=s.executionV2||{};
+ if(['Entry','Add','Close','Stop out','Skip','Profit take','Break even'].includes(key)){
+  const done=k=>(s.events||[]).some(e=>e.action===k);
+  if(done(key))return;
+  if(key==='Entry'&&(done('Close')||done('Stop out')||done('Skip')||s.status==='Closed'||s.status==='Skipped'))return;
+  if(['Add','Close','Stop out','Profit take','Break even'].includes(key)&&(!done('Entry')||done('Close')||done('Stop out')||s.status==='Closed'))return;
+  if(key==='Skip'&&(done('Entry')||s.status==='Closed'))return;
+  if(key==='Profit take'||key==='Break even'){
+   s.events=s.events||[];s.events.push({action:key,at:new Date().toISOString()});
+   state().market=true;state().quickSelected=a.id;save();renderOptions();renderDashboard();return;
+  }
+  quickTap(key);return;
+ }
+ s.executionV2[key]=!s.executionV2[key];save();renderOptions();
+}
+function executionMode(value){
+ const a=quickCurrent();if(!a||!['breakout','pullback'].includes(value))return;
+ if((a.s.events||[]).some(e=>e.action==='Entry'))return;
+ a.s.executionMode=value;save();renderOptions();
+}
+function executionRead(key,value){
+ const a=quickCurrent();if(!a)return;
+ a.s.pullbackReads=a.s.pullbackReads||{};a.s.pullbackReads[key]=value;save();
+}
+function executionPullbackReference(s){
+ const p=s.pullbackReads||{};
+ return '<details class="qj-details"><summary>Pullback reference · three reads</summary><p class="qj-sub">Use the rising 20 for longs (reverse for shorts). Legs 1–2: enter; leg 3: ride; legs 4–5: take profits. One topping sign: alert; two or more: suspicious.</p>'+
+ '<div class="qj-two">'+
+ drop(['','1','2','3','4','5+'],p.legs||'',"executionRead('legs',this.value)",'Legs in run')+
+ drop(['','Drift','Fall / crash bar'],p.start||'',"executionRead('start',this.value)",'Start of pullback')+
+ drop(['','Zone 1 · 80%','Zone 2 · 65%','Zone 3 · 35%','Zone 4 · 15%'],p.depth||'',"executionRead('depth',this.value)",'Depth at color change')+
+ drop(['','0','1','2','3','4'],p.signs||'',"executionRead('signs',this.value)",'Topping signs')+
+ drop(['','Gift','Collapse','Unclear'],p.verdict||'',"executionRead('verdict',this.value)",'Verdict')+
+ drop(['','Color change','Halt at the 20','Tail at the bottom / top','Elephant near the 20'],p.trigger||'',"executionRead('trigger',this.value)",'First valid entry trigger')+
+ '</div><p class="qj-sub">Topping signs: 3–5 legs, steepest final leg, biggest final bar, three-finger spread. Drift near 45° is healthy; a crash bar or first unusually large decline is a warning. A gift turns above half, ideally zone 1. Measure from prior close if the run began with a gap. Ignore color changes after a collapse. The zone percentages are the instructor’s observations, not guarantees.</p></details>';
+}
 function live(){
  const a=allSetups(),current=quickCurrent(),r=state();
- let h='<div class="qj-head"><div><h2>Tap as the trade unfolds</h2><p>Powerbar, large-wick tailbar, or Bull/Bear 180. Stop beyond the entry bar; add once on color change; exit on the 20 EMA two-bar break.</p></div></div>';
- if(!a.length)h+='<div class="qj-empty">No setups to monitor. <button class="qj-link" onclick="saveStage(\'night\')">Add a symbol</button></div>';
+ let h='<div class="qj-head"><div><h2>Execution checklist</h2><p>One tap per step. Record what actually happened; optional management steps may be skipped.</p></div></div>';
+ if(!a.length)h+='<div class="qj-empty">No setup yet. Add a symbol to begin.</div><div class="qj-add"><input id="quickNewSymbol" aria-label="Add symbol" placeholder="Ticker / symbol" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickSymbol()}"><button class="btn" onclick="quickSymbol()">+ Add symbol</button></div>';
  else{
- const c=current.s,done=(act)=>c.events?.some(e=>e.action===act),status=c.status||'Watching';
- h+='<label class="qj-field qj-choice"><span>Setup you are watching</span><select onchange="quickActiveSet(this.value)">'+a.map(x=>'<option value="'+x.id+'" '+(x.id===current.id?'selected':'')+'>'+escaped(x.t.symbol+' · '+(x.s.play||'Event not chosen')+(x.s.status==='Entered'?' · In trade':''))+'</option>').join('')+'</select></label>'+
- '<div class="qj-active"><div class="qj-symbolhead"><div><strong>'+escaped(current.t.symbol)+' · '+escaped(c.play||'Setup')+'</strong>'+
- '<p class="qj-sub">'+escaped(c.zone||'Zone from chart')+' · Stop: '+escaped(c.sl||'Below/above entry bar')+'</p></div>'+
- '<span class="qj-status">'+escaped(status)+'</span></div>'+
- (current.t.ema20&&current.t.ema20!=='Flat'?'<p class="qj-caution">20 EMA marked '+escaped(current.t.ema20)+'. Your plan says to execute from flat conditions only; reassess before entering.</p>':'')+
- checklistExecutionMarkup(current.t.id,c.id)+
- '<div class="qj-actiongrid">'+
- [['Confirmation','Confirm'],['Entry','Entry'],['Add','Add once · color change'],['Close','Exit · 20 EMA 2-bar break'],['Stop out','Stopped'],['Skip','Skipped']].map(([key,label])=>{
- const tapped=done(key)||(key==='Skip'&&status==='Skipped'),disabled=(tapped||key==='Add'&&(!done('Entry')||done('Add'))||key==='Entry'&&status==='Closed');
- return '<button type="button" class="qj-action '+(tapped?'tapped':'')+'" onclick="quickTap(\''+key+'\')" '+(disabled?'disabled':'')+'>'+(tapped?'✓ ':'')+escaped(label)+'</button>';
- }).join('')+'</div>'+
- '<div class="qj-history">'+(c.events?.length?c.events.map(e=>'<span>'+escaped(e.action)+' · '+new Date(e.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'</span>').join(''):'Tap an event to record its time automatically.')+'</div>'+
- '<details class="qj-details"><summary>Trade details (optional)</summary><div class="qj-three">'+
+ const c=current.s,done=act=>(c.events||[]).some(e=>e.action===act),status=c.status||'Watching';
+ const entered=done('Entry'),closed=done('Close')||done('Stop out')||status==='Closed',skipped=done('Skip')||status==='Skipped';
+ const pullback=c.executionMode==='pullback',flow=pullback?pullbackFlow:executionFlow,flags=c.executionV2||{};
+ const legacy=c.executionChecklist||{};
+ const checked=k=>['Entry','Add','Profit take','Break even','Close'].includes(k)?done(k):!!flags[k]||(flags[k]===undefined&&((k==='power'&&!!legacy[0])||(k==='stop'&&!!legacy[1])));
+ h+='<div class="qj-add"><input id="quickNewSymbol" aria-label="Add symbol" placeholder="Add another symbol" onkeydown="if(event.key===\'Enter\'){event.preventDefault();quickSymbol()}"><button class="btn secondary" onclick="quickSymbol()">+ Symbol</button></div>'+
+ '<label class="qj-field qj-choice"><span>Active setup</span><select onchange="quickActiveSet(this.value)">'+a.map(x=>'<option value="'+x.id+'" '+(x.id===current.id?'selected':'')+'>'+escaped(x.t.symbol+' · '+(x.s.play||'Setup')+(x.s.status==='Entered'?' · In trade':''))+'</option>').join('')+'</select></label>'+
+ '<div class="qj-active"><div class="qj-symbolhead"><strong>'+escaped(current.t.symbol)+'</strong><span class="qj-status">'+escaped(status)+'</span></div>'+
+ '<div class="qj-two">'+
  drop(current.t.instrument==='Options'?['Call','Put']:['Long','Short'],c.direction,"quickUpdate('setup','"+current.id+"','direction',this.value,false)",'Direction')+
+ drop(eventChoices,c.play,"quickUpdate('setup','"+current.id+"','play',this.value,false)",'Power bar / event')+
+ '</div><div class="actions" style="margin:10px 0"><button type="button" class="btn '+(!pullback?'':'secondary')+'" onclick="executionMode(\'breakout\')" '+(entered?'disabled':'')+'>Narrow-state entry</button><button type="button" class="btn '+(pullback?'':'secondary')+'" onclick="executionMode(\'pullback\')" '+(entered?'disabled':'')+'>Pullback entry</button></div>'+
+ (!pullback&&current.t.ema20&&current.t.ema20!=='Flat'?'<p class="qj-caution">20 EMA was marked '+escaped(current.t.ema20)+'. Reassess flat / narrow conditions before entry.</p>':'')+
+ (pullback?executionPullbackReference(c):'')+
+ '<section class="qj-numbered"><div class="qj-numbered-head"><h3>Trade sequence</h3><span>'+flow.filter(x=>checked(x[0])).length+' / '+flow.length+'</span></div>'+
+ flow.map(([key,label,detail],i)=>{
+ const isEvent=['Entry','Add','Profit take','Break even','Close'].includes(key),isDone=checked(key);
+ const blocked=isEvent&&(isDone||closed||skipped||(key!=='Entry'&&!entered)||(key==='Entry'&&entered));
+ return '<button type="button" class="qj-action '+(isDone?'tapped':'')+'" style="display:flex;text-align:left;align-items:center;justify-content:space-between;width:100%;gap:10px;margin:6px 0;min-height:46px" aria-pressed="'+isDone+'" onclick="executionStepTap(\''+key+'\')" '+(blocked?'disabled':'')+'><span><strong>'+(i+1)+'. '+escaped(label)+'</strong><br><span class="qj-sub">'+escaped(detail)+'</span></span><span aria-hidden="true">'+(isDone?'✓':'○')+'</span></button>';
+ }).join('')+'</section>'+
+ '<div class="qj-actiongrid"><button type="button" class="qj-action" onclick="executionStepTap(\'Stop out\')" '+(!entered||closed?'disabled':'')+'>Stopped out</button><button type="button" class="qj-action" onclick="executionStepTap(\'Skip\')" '+(entered||closed||skipped?'disabled':'')+'>Skip setup</button></div>'+
+ '<div class="qj-history">'+(c.events?.length?c.events.map(e=>'<span>'+escaped(e.action)+' · '+new Date(e.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'</span>').join(''):'Trade actions are timestamped automatically.')+'</div>'+
+ '<details class="qj-details"><summary>Prices / P&L (optional)</summary><div class="qj-three">'+
  input('Entry price / premium',c.premium,"quickUpdate('setup','"+current.id+"','premium',this.value,false)")+
+ input('Stop price',c.sl,"quickUpdate('setup','"+current.id+"','sl',this.value,false)")+
  input('Exit price / premium',c.exitPremium,"quickUpdate('setup','"+current.id+"','exitPremium',this.value,false)")+
  input('Realized P/L ($)',c.pnl,"quickUpdate('setup','"+current.id+"','pnl',this.value,false)")+
  input('Contracts / size',c.contracts,"quickUpdate('setup','"+current.id+"','contracts',this.value,false)")+
  input('Targets',c.tps,"quickUpdate('setup','"+current.id+"','tps',this.value,false)")+
- '</div></details></div>';
+ '</div></details><button class="btn secondary small" style="margin-top:10px" onclick="quickAddSetup(\''+current.t.id+'\')">+ Another setup for '+escaped(current.t.symbol)+'</button></div>';
  }
- h+='<div class="qj-no-trade"><label class="qj-tick"><input type="checkbox" onchange="quickNoTrade()" '+(r.noTrade?'checked':'')+' '+(allSetups().some(x=>x.s.events?.some(e=>e.action==='Entry'))?'disabled':'')+'> No trade today</label><span class="qj-sub">A valid decision, not a missed requirement.</span></div>'+
- '<div class="qj-next"><button class="btn" onclick="saveStage(\'review\')">Go to review <span aria-hidden="true">→</span></button></div>';
+ h+='<div class="qj-no-trade"><label class="qj-tick"><input type="checkbox" onchange="quickNoTrade()" '+(r.noTrade?'checked':'')+' '+(allSetups().some(x=>x.s.events?.some(e=>e.action==='Entry'))?'disabled':'')+'> No trade today</label></div>'+
+ '<div class="qj-next"><button class="btn" onclick="saveStage(\'review\')">Go to review →</button></div>';
  return h;
 }
 function review(){
  const r=rec(),w=state(),trades=allSetups().filter(x=>x.s.events?.some(e=>e.action==='Entry'));
  const grade=Object.entries(todayFocusDescriptions).map(([key,label])=>({key,label}));
  const emotional=['','Calm','Focused','Anxious','Tired','Frustrated','Distracted'];
- let h='<div class="qj-head"><div><h2>Fast post-market review</h2><p>Screenshot, emotional check, what went right/wrong, and one improvement. The rest is optional.</p></div></div>'+
+ let h='<div class="qj-head"><div><h2>Quick review</h2><p>Screenshot · emotion · rules · one improvement.</p></div></div>'+
  '<div class="qj-review-summary"><span>'+trades.length+' entr'+(trades.length===1?'y':'ies')+' recorded</span><span>Focus: '+escaped(r.focus||'Not set')+'</span></div>'+
  '<div class="qj-two">'+
  drop(emotional,r.notes.mindsetStatus||'',"quickUpdate('day',null,'mindsetStatus',this.value,false)",'Emotional check-in')+
@@ -410,7 +478,7 @@ render();
 Object.assign(window,{saveStage,quickUpdate,quickSetFocus,quickSymbol,quickAddSetup,
  quickDeleteSetup,quickRemoveSymbol,quickActiveSet,quickTap,quickNoTrade,
  quickMark,quickReviewed,quickReviewGrade,quickHealth,quickSaveReviewChart,quickNextSession,quickCurrentSession,
- checklistSetNight,checklistSetExecution,saveNightScreenshot,savePremarketScreenshot});
+ checklistSetNight,checklistSetExecution,saveNightScreenshot,savePremarketScreenshot,executionStepTap,executionMode,executionRead});
 const initialDay=quickSessionDay(quickToday());
 if(initialDay&&initialDay!==date)quickOpenSession(initialDay);
 if(window.addEventListener)window.addEventListener('focus',quickRollover);

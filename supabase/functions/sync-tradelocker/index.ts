@@ -15,14 +15,21 @@ Deno.serve(async req=>{
   if(!user.ok)return reply({error:'Sign in to your journal first.'},401);
   const profile=await user.json(),allowed=(Deno.env.get('TRADELOCKER_ALLOWED_EMAIL')||'').trim().toLowerCase();
   if(!allowed||!profile.email_confirmed_at||String(profile.email||'').toLowerCase()!==allowed)return reply({error:'GenesisFX sync is not enabled for this journal account.'},403);
-  const email=Deno.env.get('TRADELOCKER_EMAIL')?.trim(),password=Deno.env.get('TRADELOCKER_PASSWORD');
-  if(!email||!password)return reply({error:'Add TRADELOCKER_EMAIL and TRADELOCKER_PASSWORD in Supabase Secrets.'},503);
-  const environment=(Deno.env.get('TRADELOCKER_ENV')||'live').trim().toLowerCase();
-  const server=(Deno.env.get('TRADELOCKER_SERVER')||'GENFX').trim();
-  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(server))return reply({error:'Invalid TradeLocker server setting.'},503);
-  if(!['live','demo'].includes(environment))return reply({error:'Invalid TradeLocker environment.'},503);
   const text=await req.text();if(text.length>2000)return reply({error:'Invalid request.'},400);
   const body=JSON.parse(text);if(!['accounts','preview'].includes(body.action))return reply({error:'Invalid action.'},400);
+  const defaultEnv=(Deno.env.get('TRADELOCKER_ENV')||'live').trim().toLowerCase();
+  if(!['live','demo'].includes(defaultEnv))return reply({error:'Invalid TradeLocker environment.'},503);
+  const environment=body.environment??defaultEnv;
+  if(!['live','demo'].includes(environment))return reply({error:'Choose Live or Demo.'},400);
+  const prefix='TRADELOCKER_'+environment.toUpperCase()+'_';
+  const specificEmail=Deno.env.get(prefix+'EMAIL')?.trim(),specificPassword=Deno.env.get(prefix+'PASSWORD');
+  if(Boolean(specificEmail)!==Boolean(specificPassword))return reply({error:'Add both '+prefix+'EMAIL and '+prefix+'PASSWORD in Supabase Secrets.'},503);
+  // Existing credentials are scoped to the configured environment; never silently reuse them in the other environment.
+  const email=specificEmail||(environment===defaultEnv?Deno.env.get('TRADELOCKER_EMAIL')?.trim():undefined);
+  const password=specificPassword||(environment===defaultEnv?Deno.env.get('TRADELOCKER_PASSWORD'):undefined);
+  if(!email||!password)return reply({error:'Add '+prefix+'EMAIL and '+prefix+'PASSWORD in Supabase Secrets to connect this environment.'},503);
+  const server=(Deno.env.get(prefix+'SERVER')||(environment===defaultEnv?Deno.env.get('TRADELOCKER_SERVER'):undefined)||'GENFX').trim();
+  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(server))return reply({error:'Invalid TradeLocker server setting.'},503);
   const base='https://'+environment+'.tradelocker.com/backend-api';
   const upstream=async(path:string,opts:RequestInit)=>{
     const stage=path==='/auth/jwt/token'?'login':path==='/auth/jwt/all-accounts'?'account list':path.includes('/ordersHistory')?'orders history':path.includes('/positions')?'open positions':path.includes('/instruments')?'instruments':'configuration';

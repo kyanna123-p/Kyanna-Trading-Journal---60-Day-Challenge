@@ -230,9 +230,71 @@ function fbPanel(){
 }
 Object.assign(window,{focusFBSelect:fbSelect,focusFBRemove:fbRemove,focusFBRefresh:fbRefresh,focusFBCommit:fbCommit,focusFBCancel:()=>{fbPreview=null;fbStatus='Preview discarded.';renderJournal()}});
 
-function renderJournal(){let root=$('trades'),items=data.trades.filter(tlMatches).slice().sort((a,b)=>String(b.capturedEntryAt||b.date||'').localeCompare(String(a.capturedEntryAt||a.date||'')));
- root.innerHTML='<div class="focus-history"><div class="focus-row"><h2>Trade history</h2><button class="focus-link" onclick="go(\'options\')">Original planner & records</button></div>'+fbPanel()+tlPanel()+tlFilterHTML()+(items.length?items.map(t=>{const k=E(t.id),open=selectedReview===t.id,violation=t.actualDirection&&t.direction&&t.actualDirection!==t.direction;
- return '<article class="focus-trade"><button class="focus-record" onclick="focusReview(\''+k+'\')"><span><b>'+E(t.market||t.symbol||'Unknown')+' · '+E(t.actualDirection||t.direction||'')+'</b><small>'+E(t.date)+' '+E(t.time||'')+' · '+E(t.status||'Recorded')+(t.accountKey?' · '+E(tlLabel(t.accountKey)):'')+'</small></span><span>'+ (violation?'Against trend · ':'')+'Review '+(open?'−':'+')+'</span></button>'+(open?'<div class="focus-detail">'+(t.brokerKey?'<p class="focus-note">GenesisFX · Position #'+E(t.brokerPositionId)+' · '+E(tlTime(t.brokerOpenedAt))+' → '+E(tlTime(t.brokerClosedAt))+' ET · '+Math.round(t.durationMinutes)+' min · '+E(t.contracts)+' lots</p>':'')+'<div class="focus-images">'+['entry','exit'].map(stage=>{let img=t[stage==='entry'?'image':'exitImage'];let a=t[stage+'AI'];return '<div><b>'+stage[0].toUpperCase()+stage.slice(1)+'</b>'+(img?'<img src="'+E(img)+'" alt="'+stage+' screenshot" loading="lazy"><p class="focus-note">'+E(t[stage+'AIStatus']||'Saved')+'</p>'+(a?'<p class="focus-note">'+E(a.notes||'')+'</p><p class="focus-note">'+E(fields.filter(([key])=>a[key]!==null&&a[key]!==undefined).map(([key,label])=>label+': '+a[key]).join(' · '))+'</p><button class="focus-button" onclick="focusApply(\''+k+'\',\''+stage+'\')">Apply suggested fields</button>':'<button class="focus-link" onclick="focusAnalyze(\''+k+'\',\''+stage+'\')">Analyze screenshot</button>'):'<p class="focus-note">No image</p>')+'</div>'}).join('')+'</div><details><summary>Confirm or edit extracted details</summary><div class="focus-fields">'+fields.map(([key,label])=>'<label>'+label+'<input value="'+E(t[key]??'')+'" onchange="focusEdit(\''+k+'\',\''+key+'\',this.value)"></label>').join('')+'<label>Actual direction<select onchange="focusEdit(\''+k+'\',\'actualDirection\',this.value)">'+['','Long','Short'].map(v=>'<option '+(v===(t.actualDirection||'')?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Followed strategy?<select onchange="focusEdit(\''+k+'\',\'plan\',this.value)">'+[['','Not reviewed'],['yes','Yes'],['no','No']].map(([v,l])=>'<option value="'+v+'" '+(v===t.plan?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>Exit reason<input value="'+E(t.exitReason||'')+'" onchange="focusEdit(\''+k+'\',\'exitReason\',this.value)"></label></div></details></div>':'')+'</article>'}).join(''):'<div class="focus-panel focus-note">No trades captured yet.</div>')+'</div>';
+function journalRecords(items){return (items.length?items.map(t=>{const k=E(t.id),open=selectedReview===t.id,violation=t.actualDirection&&t.direction&&t.actualDirection!==t.direction;
+ return '<article class="focus-trade"><button class="focus-record" onclick="focusReview(\''+k+'\')"><span><b>'+E(t.market||t.symbol||'Unknown')+' · '+E(t.actualDirection||t.direction||'')+'</b><small>'+E(t.date)+' '+E(t.time||'')+' · '+E(t.status||'Recorded')+(t.accountKey?' · '+E(tlLabel(t.accountKey)):'')+'</small></span><span>'+ (violation?'Against trend · ':'')+'Review '+(open?'−':'+')+'</span></button>'+(open?'<div class="focus-detail">'+(t.brokerKey?'<p class="focus-note">GenesisFX · Position #'+E(t.brokerPositionId)+' · '+E(tlTime(t.brokerOpenedAt))+' → '+E(tlTime(t.brokerClosedAt))+' ET · '+Math.round(t.durationMinutes)+' min · '+E(t.contracts)+' lots</p>':'')+'<div class="focus-images">'+['entry','exit'].map(stage=>{let img=t[stage==='entry'?'image':'exitImage'];let a=t[stage+'AI'];return '<div><b>'+stage[0].toUpperCase()+stage.slice(1)+'</b>'+(img?'<img src="'+E(img)+'" alt="'+stage+' screenshot" loading="lazy"><p class="focus-note">'+E(t[stage+'AIStatus']||'Saved')+'</p>'+(a?'<p class="focus-note">'+E(a.notes||'')+'</p><p class="focus-note">'+E(fields.filter(([key])=>a[key]!==null&&a[key]!==undefined).map(([key,label])=>label+': '+a[key]).join(' · '))+'</p><button class="focus-button" onclick="focusApply(\''+k+'\',\''+stage+'\')">Apply suggested fields</button>':'<button class="focus-link" onclick="focusAnalyze(\''+k+'\',\''+stage+'\')">Analyze screenshot</button>'):'<p class="focus-note">No image</p>')+'</div>'}).join('')+'</div><details><summary>Confirm or edit extracted details</summary><div class="focus-fields">'+fields.map(([key,label])=>'<label>'+label+'<input value="'+E(t[key]??'')+'" onchange="focusEdit(\''+k+'\',\''+key+'\',this.value)"></label>').join('')+'<label>Actual direction<select onchange="focusEdit(\''+k+'\',\'actualDirection\',this.value)">'+['','Long','Short'].map(v=>'<option '+(v===(t.actualDirection||'')?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Followed strategy?<select onchange="focusEdit(\''+k+'\',\'plan\',this.value)">'+[['','Not reviewed'],['yes','Yes'],['no','No']].map(([v,l])=>'<option value="'+v+'" '+(v===t.plan?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>Exit reason<input value="'+E(t.exitReason||'')+'" onchange="focusEdit(\''+k+'\',\'exitReason\',this.value)"></label></div></details></div>':'')+'</article>'}).join(''):'<div class="focus-panel focus-note">No trades captured yet.</div>');}
+
+let journalView='overview',journalRange='all',journalObserver=null;
+function journalDay(t){return String(t.flexClosedMinute||fbMinute(t.brokerClosedAt)||fbMinute(t.capturedExitAt)||fbMinute(t.capturedEntryAt)||t.date||'').slice(0,10)}
+function journalData(items,range,today){
+ const cutoff=range==='all'?'':new Date(Date.parse(today+'T00:00:00Z')-(Number(range)-1)*86400000).toISOString().slice(0,10);
+ const rows=items.filter(t=>t.plan!=='no-trade'&&(!cutoff||journalDay(t)>=cutoff));
+ const known=rows.filter(t=>has(t.pnl)),total=known.reduce((sum,t)=>sum+Number(t.pnl),0),wins=known.filter(t=>Number(t.pnl)>0).length;
+ const dated=rows.filter(t=>/^\d{4}-\d{2}-\d{2}$/.test(journalDay(t)));
+ const days=new Set(dated.map(journalDay)),monthly=days.size>60,weekly=days.size>21&&!monthly,groups={};
+ const key=t=>{const d=journalDay(t);if(monthly)return d.slice(0,7);if(weekly){const dt=new Date(d+'T00:00:00Z');dt.setUTCDate(dt.getUTCDate()-(dt.getUTCDay()+6)%7);return dt.toISOString().slice(0,10)}return d};
+ for(const t of dated){const k=key(t),g=groups[k]||(groups[k]={label:k,count:0,known:0,net:0});g.count++;if(has(t.pnl)){g.known++;g.net+=Number(t.pnl)}}
+ let running=0;const buckets=Object.values(groups).sort((a,b)=>a.label.localeCompare(b.label)).map(g=>({...g,cumulative:g.known?(running+=g.net):null}));
+ return {rows,known,total,wins,buckets,period:monthly?'Monthly':weekly?'Weekly':'Daily',undated:rows.length-dated.length};
+}
+function journalChart(title,id,empty){return '<section class="journal-graph"><h3>'+E(title)+'</h3>'+(empty?'<div class="journal-chart-empty">'+E(empty)+'</div>':'<canvas id="'+id+'" role="img" aria-label="'+E(title)+'"></canvas>')+'</section>'}
+function journalOverview(items){
+ const d=journalData(items,journalRange,localDate()),hasChart=d.buckets.some(b=>b.known),hasTrades=d.buckets.length>0;
+ const metric=(name,value,cls='')=>'<div><small>'+name+'</small><strong class="'+cls+'">'+E(value)+'</strong></div>';
+ return '<div class="journal-range" aria-label="Date range">'+[['7','7D'],['30','30D'],['90','90D'],['all','All']].map(([k,l])=>'<button class="'+(journalRange===k?'active':'')+'" aria-pressed="'+(journalRange===k)+'" onclick="focusJournalRange(\''+k+'\')">'+l+'</button>').join('')+'</div>'+
+ '<div class="journal-summary">'+metric('Net P/L',d.known.length?fmt(d.total):'—',d.known.length?(d.total<0?'journal-negative':d.total>0?'journal-positive':''):'')+metric('Win rate',d.known.length?(d.wins/d.known.length*100).toFixed(1)+'%':'—')+metric('Trades',String(d.rows.length))+'</div>'+
+ '<div class="journal-charts">'+journalChart('Cumulative recorded P/L','journalPnlLine',hasChart?'':'No dated P/L recorded yet')+journalChart(d.period+' net P/L','journalPnlBars',hasChart?'':'No dated P/L recorded yet')+journalChart(d.period+' trade activity','journalCount',hasTrades?'':'No dated trades in this range')+'</div>'+
+ (d.known.length!==d.rows.length||d.undated?'<small class="journal-coverage">P/L recorded for '+d.known.length+' of '+d.rows.length+' trades.'+(d.undated?' '+d.undated+' undated; omitted from charts.':'')+'</small>':'');
+}
+function journalDraw(canvas,buckets,mode){
+ if(!canvas)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+ const scale=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+ const c=canvas.getContext('2d');if(!c)return;c.scale(scale,scale);
+ const vals=buckets.map(b=>mode==='count'?b.count:mode==='line'?b.cumulative:b.known?b.net:null);
+ const nums=vals.filter(v=>v!==null);if(!nums.length)return;
+ let low=Math.min(0,...nums),high=Math.max(0,...nums);if(low===high)high=low+1;
+ const fmtAxis=v=>mode==='count'?String(Math.round(v)):((v<0?'−':'')+'$'+(Math.abs(v)>=1000?(Math.abs(v)/1000).toFixed(1)+'k':Math.abs(v).toFixed(Math.abs(v)<10?1:0)));
+ const left=Math.max(44,Math.min(82,8+Math.max(fmtAxis(low).length,fmtAxis(high).length)*7)),right=w-12,top=12,bottom=h-28,plot=Math.max(1,right-left),y=v=>bottom-(v-low)/(high-low)*(bottom-top),x=i=>left+(i+.5)*plot/buckets.length;
+ c.font='11px system-ui, sans-serif';c.textBaseline='middle';c.textAlign='right';
+ const ticks=mode==='count'?Array.from({length:Math.min(4,high)+1},(_,i)=>Math.round(high*i/Math.min(4,high))):Array.from({length:5},(_,i)=>low+(high-low)*i/4);
+ for(const v of ticks){const yy=y(v);c.strokeStyle='#293449';c.lineWidth=1;c.beginPath();c.moveTo(left,yy);c.lineTo(right,yy);c.stroke();c.fillStyle='#aebbd0';c.fillText(fmtAxis(v),left-7,yy)}
+ if(low<0&&high>0){c.strokeStyle='#65728a';c.beginPath();c.moveTo(left,y(0));c.lineTo(right,y(0));c.stroke()}
+ if(mode==='line'){
+  c.strokeStyle='#bb9bff';c.lineWidth=2.4;c.lineJoin='round';c.beginPath();let connected=false;
+  vals.forEach((v,i)=>{if(v===null){connected=false;return}if(connected)c.lineTo(x(i),y(v));else c.moveTo(x(i),y(v));connected=true});c.stroke();
+  vals.forEach((v,i)=>{if(v===null)return;c.fillStyle='#d2baff';c.beginPath();c.arc(x(i),y(v),buckets.length>35?2:3,0,2*Math.PI);c.fill()});
+ }else{
+  const bw=Math.max(1,Math.min(27,plot/buckets.length*.65));vals.forEach((v,i)=>{if(v===null)return;const yy=y(v),z=y(0);c.fillStyle=mode==='count'?'#af91f3':v<0?'#f2798b':'#5ed9aa';c.fillRect(x(i)-bw/2,Math.min(yy,z),bw,Math.max(1,Math.abs(z-yy)))});
+ }
+ const n=Math.min(buckets.length,Math.max(1,Math.floor(plot/78))),indices=n===1?[buckets.length-1]:Array.from({length:n},(_,i)=>Math.round(i*(buckets.length-1)/(n-1)));
+ c.fillStyle='#aebbd0';c.textBaseline='top';indices.forEach((i,j)=>{c.textAlign=n===1?'center':j===0?'left':j===indices.length-1?'right':'center';const b=buckets[i].label;const label=b.length===7?b.slice(5)+'/'+b.slice(0,4):b.slice(5).replace('-','/');c.fillText(label,n===1?x(i):j===0?left:j===indices.length-1?right:x(i),bottom+9)});
+}
+function journalMount(items){
+ if(journalObserver){journalObserver.disconnect();journalObserver=null}
+ if(journalView!=='overview')return;
+ const d=journalData(items,journalRange,localDate());
+ const charts=[['journalPnlLine','line'],['journalPnlBars','pnl'],['journalCount','count']].map(([id,mode])=>[$(id),mode]).filter(([el])=>el);
+ if(!charts.length)return;
+ const draw=()=>{for(const [el,mode] of charts)journalDraw(el,d.buckets,mode)};
+ draw();if(typeof ResizeObserver!=='undefined'){journalObserver=new ResizeObserver(draw);for(const [el] of charts)journalObserver.observe(el)}
+}
+function journalSetView(view){journalView=['overview','trades','accounts'].includes(view)?view:'overview';renderJournal()}
+function journalSetRange(range){journalRange=['7','30','90','all'].includes(range)?range:'all';renderJournal()}
+Object.assign(window,{focusJournalView:journalSetView,focusJournalRange:journalSetRange});
+function renderJournal(){
+ const root=$('trades'),items=data.trades.filter(tlMatches).slice().sort((a,b)=>String(b.capturedEntryAt||b.date||'').localeCompare(String(a.capturedEntryAt||a.date||'')));
+ const controls='<div class="journal-actions">'+[['overview','Overview'],['trades','Trades'],['accounts','Accounts']].map(([k,l])=>'<button class="'+(journalView===k?'active':'')+'" aria-pressed="'+(journalView===k)+'" onclick="focusJournalView(\''+k+'\')">'+l+'</button>').join('')+'</div>';
+ root.innerHTML='<div class="focus-history journal-shell">'+controls+(journalView==='accounts'?'<div class="journal-connections">'+fbPanel()+tlPanel()+'<button class="focus-link" onclick="go(\'options\')">Original planner & records</button></div>':tlFilterHTML()+(journalView==='trades'?journalRecords(items):journalOverview(items)))+'</div>';
+ journalMount(items);
 }
 function renderPerformance(){const items=data.trades.filter(t=>t.plan!=='no-trade'&&tlMatches(t)),valid=items.filter(t=>has(t.pnl)),wins=valid.filter(t=>Number(t.pnl)>0),total=valid.reduce((a,t)=>a+Number(t.pnl),0),feeRows=items.filter(t=>has(t.commission)),swapRows=items.filter(t=>has(t.swap)),dates=new Set(items.map(t=>t.date).filter(Boolean)),held=items.filter(t=>has(t.durationMinutes)),groups={};
  for(const t of items){let k=(t.market||t.symbol||'Unknown')+' · '+(t.actualDirection||t.direction||'Unknown');(groups[k]||(groups[k]=[])).push(t)}

@@ -67,3 +67,27 @@ body.focus-journal .focus-work{max-width:540px;margin:36px auto;display:grid;gap
  body.focus-journal #pageTitle{font-size:24px!important}
  body.focus-journal #activeDate{max-width:145px;font-size:12px}
 }
+
+/* Journal overview — data first, review and sync on demand. */
+.journal-shell{gap:10px;max-width:1100px;margin:0 auto}
+.journal-actions,.journal-range{display:flex;align-items:center;gap:4px;min-width:0;background:#121a2b;border:1px solid #354159;border-radius:12px;padding:4px}
+.journal-actions button,.journal-range button{flex:1;min-width:0;min-height:35px;padding:7px 6px;border:0;background:transparent;color:#b6c2d6;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:8px}
+.journal-actions button.active,.journal-range button.active{background:#382c53;color:#e6d9ff}
+.journal-shell>label{margin:0}
+.journal-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#161e30;border:1px solid #354159;border-radius:13px;padding:14px 4px}
+.journal-summary>div{padding:0 9px;min-width:0}
+.journal-summary>div+div{border-left:1px solid #354159}
+.journal-summary small{margin:0;color:#b2bfd1;font-size:12px}
+.journal-summary strong{display:block;margin-top:6px;font-size:clamp(16px,3.8vw,24px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:#f2f1fa}
+.journal-summary strong.journal-positive{color:#5ed9aa}
+.journal-summary strong.journal-negative{color:#f2798b}
+.journal-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.journal-graph{min-width:0;background:#161e30;border:1px solid #354159;border-radius:13px;padding:13px}
+.journal-graph:first-child{grid-column:1/-1}
+.journal-graph h3{font:600 15px system-ui,sans-serif;color:#e9e8f4;margin:0 0 8px}
+.journal-graph canvas{display:block;width:100%;height:166px}
+.journal-graph:first-child canvas{height:200px}
+.journal-chart-empty{min-height:88px;display:grid;place-items:center;color:#aebbd0;font-size:13px;text-align:center}
+.journal-coverage{background:#151c2c;border-radius:8px;padding:8px 10px;margin:0!important}
+.journal-connections{display:grid;gap:10px}
+@media(max-width:760px){.journal-charts{grid-template-columns:1fr}.journal-graph:first-child{grid-column:auto}.journal-graph{padding:12px}.journal-graph:first-child canvas{height:172px}.journal-graph canvas{height:152px}.journal-summary{padding:12px 2px}.journal-summary>div{padding:0 7px}.journal-summary strong{font-size:clamp(15px,4.3vw,21px)}}

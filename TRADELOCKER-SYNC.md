@@ -6,12 +6,12 @@ The `sync-tradelocker` Supabase Edge Function is deployed with JWT verification 
 - TRADELOCKER_ALLOWED_EMAIL — confirmed email used to sign into the journal.
 - TRADELOCKER_EMAIL — GenesisFX TradeLocker trading login email.
 - TRADELOCKER_PASSWORD — GenesisFX TradeLocker **trading** password (not the client portal password).
-- TRADELOCKER_ENV — specifies which environment the legacy TRADELOCKER_EMAIL and TRADELOCKER_PASSWORD belong to (defaults to live). Keep demo if those credentials are for Demo.
-- TRADELOCKER_LIVE_EMAIL and TRADELOCKER_LIVE_PASSWORD — optional dedicated Live credentials; required to connect Live when legacy credentials are assigned to Demo.
-- TRADELOCKER_DEMO_EMAIL and TRADELOCKER_DEMO_PASSWORD — optional dedicated Demo credentials; required to connect Demo when legacy credentials are assigned to Live.
+- TRADELOCKER_ENV — specifies which environment the legacy TRADELOCKER_EMAIL and TRADELOCKER_PASSWORD belong to (defaults to live). Set demo if those credentials are only for Demo, or both if the same credentials are valid in Live and Demo. Saved connection defaults to Demo when both is selected.
+- TRADELOCKER_LIVE_EMAIL and TRADELOCKER_LIVE_PASSWORD — optional dedicated Live credentials; required to connect Live when legacy credentials are assigned to Demo only.
+- TRADELOCKER_DEMO_EMAIL and TRADELOCKER_DEMO_PASSWORD — optional dedicated Demo credentials; required to connect Demo when legacy credentials are assigned to Live only.
 - TRADELOCKER_SERVER, TRADELOCKER_LIVE_SERVER, TRADELOCKER_DEMO_SERVER — optional server overrides; defaults to GENFX.
 
-Separate environment credentials are never reused automatically across environments. Use the Saved connection option to retain the existing configuration.
+Shared credentials are used in both environments only when the owner explicitly sets TRADELOCKER_ENV=both; otherwise separate credentials are required. Environment-specific credentials override shared credentials. Use the Saved connection option to retain the existing configuration.
 
 Use Supabase dashboard > Edge Function Secrets. Then sign into the journal on the device you use, open Journal > Sync TradeLocker, choose Live or Demo, connect/load accounts, choose account and range, preview history, review potential screenshot duplicates and import confirmed positions. Existing imported records update by stable environment/account/position identity. Possible screenshot matches are deferred until explicitly linked or separately imported; original images, analysis and notes are preserved. If cloud autosave is enabled, the same existing sync rules apply.
 

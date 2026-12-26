@@ -15,15 +15,32 @@ Deno.serve(async req=>{
   if(!user.ok)return reply({error:'Sign in to your journal first.'},401);
   const profile=await user.json(),allowed=(Deno.env.get('TRADELOCKER_ALLOWED_EMAIL')||'').trim().toLowerCase();
   if(!allowed||!profile.email_confirmed_at||String(profile.email||'').toLowerCase()!==allowed)return reply({error:'GenesisFX sync is not enabled for this journal account.'},403);
-  const email=Deno.env.get('TRADELOCKER_EMAIL'),password=Deno.env.get('TRADELOCKER_PASSWORD');
+  const email=Deno.env.get('TRADELOCKER_EMAIL')?.trim(),password=Deno.env.get('TRADELOCKER_PASSWORD');
   if(!email||!password)return reply({error:'Add TRADELOCKER_EMAIL and TRADELOCKER_PASSWORD in Supabase Secrets.'},503);
-  const environment=Deno.env.get('TRADELOCKER_ENV')||'live';
+  const environment=(Deno.env.get('TRADELOCKER_ENV')||'live').trim().toLowerCase();
+  const server=(Deno.env.get('TRADELOCKER_SERVER')||'GENFX').trim();
+  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(server))return reply({error:'Invalid TradeLocker server setting.'},503);
   if(!['live','demo'].includes(environment))return reply({error:'Invalid TradeLocker environment.'},503);
   const text=await req.text();if(text.length>2000)return reply({error:'Invalid request.'},400);
   const body=JSON.parse(text);if(!['accounts','preview'].includes(body.action))return reply({error:'Invalid action.'},400);
   const base='https://'+environment+'.tradelocker.com/backend-api';
-  const upstream=async(path:string,opts:RequestInit)=>{const resp=await fetch(base+path,{...opts,redirect:'error',signal:AbortSignal.timeout(20000)});if(!resp.ok){if(resp.status===429)throw new BrokerError('TradeLocker rate limit. Wait and try a shorter history range.',429);if(resp.status===401||resp.status===403)throw new BrokerError('TradeLocker rejected access. Check your GenesisFX trading credentials and API permissions.',502);throw new BrokerError('TradeLocker could not return history (HTTP '+resp.status+').',502)}const json=await resp.json();if(json.s&&json.s!=='ok')throw new BrokerError('TradeLocker returned an unsuccessful response.');return json};
-  const login=await upstream('/auth/jwt/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,server:'GENFX'})});
+  const upstream=async(path:string,opts:RequestInit)=>{
+    const stage=path==='/auth/jwt/token'?'login':path==='/auth/jwt/all-accounts'?'account list':path.includes('/ordersHistory')?'orders history':path.includes('/positions')?'open positions':path.includes('/instruments')?'instruments':'configuration';
+    let resp:Response;
+    try{resp=await fetch(base+path,{...opts,redirect:'error',signal:AbortSignal.timeout(20000)})}
+    catch{console.warn('TradeLocker '+stage+' network failure ('+environment+')');throw new BrokerError('TradeLocker '+stage+' could not be reached. Try again later.')}
+    if(!resp.ok){
+      console.warn('TradeLocker '+stage+' HTTP '+resp.status+' ('+environment+')');
+      if(resp.status===429)throw new BrokerError('TradeLocker '+stage+' rate limit. Wait before retrying.',429);
+      if(stage==='login'&&[400,401,403].includes(resp.status))throw new BrokerError('TradeLocker login rejected (HTTP '+resp.status+', '+environment+', server '+server+'). Verify your trading email, trading password, and Live/Demo environment.',502);
+      if(resp.status===401||resp.status===403)throw new BrokerError('TradeLocker '+stage+' rejected access (HTTP '+resp.status+'). Check broker API permissions.',502);
+      throw new BrokerError('TradeLocker '+stage+' failed (HTTP '+resp.status+', '+environment+').',502);
+    }
+    const json=await resp.json();
+    if(json.s&&json.s!=='ok'){console.warn('TradeLocker '+stage+' unsuccessful response ('+environment+')');throw new BrokerError('TradeLocker '+stage+' returned an unsuccessful response.')}
+    return json
+  };
+  const login=await upstream('/auth/jwt/token',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email,password,server})});
   if(typeof login.accessToken!=='string'||!login.accessToken)return reply({error:'GenesisFX did not return an access token.'},502);
   const headers:Record<string,string>={Authorization:'Bearer '+login.accessToken,Accept:'application/json'};
   const accountResult=await upstream('/auth/jwt/all-accounts',{method:'GET',headers});

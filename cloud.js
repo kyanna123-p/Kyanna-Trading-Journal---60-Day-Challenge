@@ -30,14 +30,14 @@ async function cloudAuth(mode){try{
  }catch(e){cloudMessage('Authentication error: '+(e.message||String(e))+(e.status?' (HTTP '+e.status+')':''));console.error('Supabase authentication failed',e)}}
 async function cloudSignOut(){try{const c=await cloudInit();await c.auth.signOut();cloudUser=null;cloudRevision=null;cloudAuto=false;cloudMessage('Signed out. Local data remains on this device.')}catch(e){cloudMessage(e.message)}}
 async function uploadImages(copy){
- for(const type of ['trades','studies'])for(const item of copy[type]){
-   if(!item.image?.startsWith('data:image/'))continue;
-   const m=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.*)$/);if(!m)continue;
+ for(const type of ['trades','studies'])for(const item of copy[type])for(const field of ['image','exitImage']){
+   if(!item[field]?.startsWith('data:image/'))continue;
+   const m=item[field].match(/^data:(image\/(?:jpeg|png|webp));base64,(.*)$/);if(!m)continue;
    const binary=atob(m[2]),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
    const ext=m[1].split('/')[1],safeId=String(item.id).replace(/[^a-zA-Z0-9_-]/g,'_');
-   const path=`${cloudUser.id}/${type}/${safeId}.${ext}`;
+   const path=`${cloudUser.id}/${type}/${safeId}${field==='exitImage'?'-exit':''}.${ext}`;
    const {error}=await cloudClient.storage.from('challenge-charts').upload(path,bytes,{contentType:m[1],upsert:true});if(error)throw error;
-   item.image='storage:'+path;
+   item[field]='storage:'+path;
  }
 }
 async function cloudUpload(){if(cloudUploading)return;cloudUploading=true;try{
@@ -58,10 +58,10 @@ async function cloudDownload(){try{
  if(!row){cloudRevision=null;cloudMessage('No cloud copy yet. Use Upload this device to create one.');return;}
  if(!confirm('Replace this device’s journal with the cloud copy? Export a JSON backup first if you need your local data.'))return;
  const copy=row.payload;
- for(const type of ['trades','studies'])for(const item of copy[type]||[]){
-  if(!item.image?.startsWith('storage:'))continue;
-  const path=item.image.slice(8),{data:blob,error:imgErr}=await cloudClient.storage.from('challenge-charts').download(path);if(imgErr)throw imgErr;
-  item.image=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)});
+ for(const type of ['trades','studies'])for(const item of copy[type]||[])for(const field of ['image','exitImage']){
+  if(!item[field]?.startsWith('storage:'))continue;
+  const path=item[field].slice(8),{data:blob,error:imgErr}=await cloudClient.storage.from('challenge-charts').download(path);if(imgErr)throw imgErr;
+  item[field]=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)});
  }
  data=copy;for(const k of Object.keys(blank()))if(!data[k])data[k]=blank()[k];
  cloudSuppress=true;try{save()}finally{cloudSuppress=false}cloudRevision=row.revision;localStorage.setItem('tradecraftRevision:'+cloudUser.id,String(cloudRevision));cloudDirty=false;render();cloudMessage('Cloud copy downloaded. Revision '+cloudRevision+'.');
@@ -95,11 +95,11 @@ async function cloudCheckUpdates(){
   if(readError)throw readError;
   if(!row||row.revision!==remote.revision||cloudDirty||cloudUploading||!cloudAuto)return;
   const copy=row.payload;
-  for(const type of ['trades','studies'])for(const item of copy[type]||[]){
-   if(!item.image?.startsWith('storage:'))continue;
-   const path=item.image.slice(8),{data:blob,error:imgErr}=await cloudClient.storage.from('challenge-charts').download(path);
+  for(const type of ['trades','studies'])for(const item of copy[type]||[])for(const field of ['image','exitImage']){
+   if(!item[field]?.startsWith('storage:'))continue;
+   const path=item[field].slice(8),{data:blob,error:imgErr}=await cloudClient.storage.from('challenge-charts').download(path);
    if(imgErr)throw imgErr;
-   item.image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});
+   item[field]=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});
   }
   if(cloudDirty||cloudUploading||!cloudAuto||document.hidden||document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]'))return;
   data=copy;

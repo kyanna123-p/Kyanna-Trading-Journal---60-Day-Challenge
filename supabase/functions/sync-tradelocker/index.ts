@@ -16,7 +16,7 @@ Deno.serve(async req=>{
   const profile=await user.json(),allowed=(Deno.env.get('TRADELOCKER_ALLOWED_EMAIL')||'').trim().toLowerCase();
   if(!allowed||!profile.email_confirmed_at||String(profile.email||'').toLowerCase()!==allowed)return reply({error:'GenesisFX sync is not enabled for this journal account.'},403);
   const text=await req.text();if(text.length>2000)return reply({error:'Invalid request.'},400);
-  const body=JSON.parse(text);if(!['accounts','preview'].includes(body.action))return reply({error:'Invalid action.'},400);
+  const body=JSON.parse(text);if(body.action==='authorize-flexbook')return reply({authorized:true});if(!['accounts','preview'].includes(body.action))return reply({error:'Invalid action.'},400);
   const defaultEnv=(Deno.env.get('TRADELOCKER_ENV')||'live').trim().toLowerCase();
   if(!['live','demo','both'].includes(defaultEnv))return reply({error:'Invalid TradeLocker environment.'},503);
   const environment=body.environment??(defaultEnv==='both'?'demo':defaultEnv);

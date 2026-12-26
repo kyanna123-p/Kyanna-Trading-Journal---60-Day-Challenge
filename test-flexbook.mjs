@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {report,shareLink} from './lib/flexbook.mjs';
+const rows=[['XA XAUUSD','SELL','0.50','3600.43','3605.45','Dec 23, 2026, 7:29 AM','Dec 23, 2026, 1:25 PM','-251.00'],['NAS100','SELL','0.20','27394.3','27333.5','Dec 22, 2026, 11:17 AM','Dec 22, 2026, 12:13 PM','+1,216.00']];
+const stats='Trading Statistics\nTotal Trades\n2\nNet Profit\n+$965.00';
+const r=report('D#42',stats,rows);assert.equal(r.accountKey,'tradelocker:demo:42');assert.equal(r.rows[0].openedMinute,'2026-12-23T07:29');assert.equal(r.reconciled,true);assert.equal(r.rows[0].market,'XAUUSD');assert.equal(r.rows[1].pnl,1216);
+assert.equal(report('L#42',stats.replace('965.00','960.00'),rows).reconciled,false);
+assert.throws(()=>report('D#42',stats,rows.slice(0,1)));
+assert.throws(()=>shareLink('https://example.com/share/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
+assert.throws(()=>shareLink('https://dashboard.genesisfxmarkets.com/share/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?x=1'));
+console.log('FlexBook parser, report reconciliation, and URL restrictions passed');

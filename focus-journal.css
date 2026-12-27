@@ -91,3 +91,19 @@ body.focus-journal .focus-work{max-width:540px;margin:36px auto;display:grid;gap
 .journal-coverage{background:#151c2c;border-radius:8px;padding:8px 10px;margin:0!important}
 .journal-connections{display:grid;gap:10px}
 @media(max-width:760px){.journal-charts{grid-template-columns:1fr}.journal-graph:first-child{grid-column:auto}.journal-graph{padding:12px}.journal-graph:first-child canvas{height:172px}.journal-graph canvas{height:152px}.journal-summary{padding:12px 2px}.journal-summary>div{padding:0 7px}.journal-summary strong{font-size:clamp(15px,4.3vw,21px)}}
+
+/* Separate review, analytics and connection settings. */
+.journal-review{gap:6px}
+.journal-review .focus-trade{border-radius:10px}
+.journal-review .focus-record{padding:11px 13px}
+.journal-review .focus-record>span:first-child{min-width:0}
+.journal-review .focus-record small{font-size:11px;line-height:1.4}
+.journal-review .review-result{text-align:right;min-width:max-content}
+.review-result b{font-size:14px;font-variant-numeric:tabular-nums;display:block}
+.review-result .journal-positive{color:#5ed9aa}.review-result .journal-negative{color:#f2798b}
+#focusBrokerSettings{margin-bottom:14px}
+#focusBrokerSettings .focus-saved{padding:16px}
+#focusBrokerSettings summary{font-size:17px}
+#analytics .focus-saved .focus-metrics{margin-top:12px}
+#analytics .focus-saved .focus-panel{margin-top:12px;padding:14px}
+@media(max-width:760px){body.focus-journal .mobilebar{grid-template-columns:repeat(5,minmax(0,1fr))!important}body.focus-journal .mobilebar button{font-size:10px!important}}
